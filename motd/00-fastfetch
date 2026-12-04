@@ -1,0 +1,4 @@
+#!/bin/sh
+# System info with the distro logo, shown first at every login.
+# --pipe false keeps the colors when the login message is generated.
+fastfetch --pipe false
