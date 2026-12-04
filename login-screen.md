@@ -3,6 +3,9 @@
 Shows system info with the Ubuntu logo, the kernel check and Ubuntu's system summary every time you log in
 (SSH or console). Tested on **Ubuntu 26.04 LTS**; works the same on 24.04 (see step 3).
 
+**Quick way:** [`setup-login-screen.sh`](setup-login-screen.sh) does all of the steps below for you
+(see the [README](README.md#2-set-up-the-login-screen)). Use this page if you'd rather do it by hand.
+
 It uses the scripts in the [`motd`](motd) folder of this repo. Ubuntu builds the login message by running
 every executable script in `/etc/update-motd.d/` in name order, so `00-fastfetch` comes first.
 
