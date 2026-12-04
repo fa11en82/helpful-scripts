@@ -1,0 +1,9 @@
+#!/bin/sh
+# Shows the running kernel and the newest installed one, and warns when a reboot is needed.
+HIGHEST_KERNEL=$(find /boot/vmlinuz-* | sort -V | tail -n 1 | sed 's|.*vmlinuz-||')
+RUNNING_KERNEL=$(uname -r)
+echo "Highest Kernel: $HIGHEST_KERNEL
+Running Kernel: $RUNNING_KERNEL"
+if [ "$HIGHEST_KERNEL" != "$RUNNING_KERNEL" ]; then
+  echo "** Reboot Required **"
+fi
