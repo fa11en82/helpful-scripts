@@ -5,12 +5,13 @@ hardware. Works for one server or many. Plain Python 3, no extra packages (teste
 
 | File | What it does |
 |---|---|
+| [setup.py](setup.py) | **Fill in everything specific to your systems**: builds `devices.conf` by asking (and looking at each server), then stores your logins and secrets in an encrypted vault so a rebuild doesn't stop to ask |
 | [snapshot.py](snapshot.py) | Takes a snapshot of one, some or all servers (over ssh) into `<snapshots>/<server>/`. Run it nightly from cron |
 | [collect.py](collect.py) | What `snapshot.py` runs on each server: copies its setup and **blanks secrets before anything leaves it** |
 | [recover.py](recover.py) | Rebuilds a server from its snapshot, step by step; asks for blanked secrets as it goes; can do several servers in a row |
 | [healthcheck.py](healthcheck.py) | Checks a server (or all of them) runs as well as it should; lists problems and **suggestions** with the fix for each |
 | [devices.conf.example](devices.conf.example) | Your servers and what to keep for each: copy to `devices.conf` |
-| [devices.py](devices.py) | Reads `devices.conf` (used by the others) |
+| [devices.py](devices.py), [vault.py](vault.py) | Read `devices.conf` and the secrets vault (used by the others) |
 
 ## What a snapshot holds
 
@@ -32,21 +33,35 @@ and look through the first one before you push it anywhere.
 
 ## Set up (once)
 
-On the machine that will hold the snapshots (it needs ssh key login to every server):
+On the machine that will hold the snapshots:
 ```
 git clone https://github.com/fa11en82/helpful-scripts.git
 cd helpful-scripts/server-rebuild
-cp devices.conf.example devices.conf
-nano devices.conf                    # your servers, what to keep, where snapshots go
-python3 snapshot.py                  # first snapshot of every server
+python3 setup.py                     # asks about your servers, takes the first snapshots, then asks for your secrets
 ```
+`setup.py` walks you through it:
+1. **Your servers** (`setup.py config`): name, how to reach each one (it tests SSH and offers to set up key login),
+   then it looks at the server and suggests the rest: its Docker compose folder, which home folders to keep (with
+   their sizes), where app data lives, its link speed, and the NAS/servers it mounts from (to ping in the health
+   check). Press Enter to take a suggestion. It writes `devices.conf` (or edit it by hand: every option is explained
+   in [devices.conf.example](devices.conf.example)).
+2. **First snapshot** of every server (`python3 snapshot.py`).
+3. **Your secrets** (`setup.py secrets`): it goes through every value the snapshots blanked (passwords, API keys,
+   tokens, webhooks, showing the line each is on), every SMB login your mounts need, and the Samba passwords, and
+   asks you for each (hidden; Enter skips). They're saved in `secrets.gpg`: **encrypted** (gpg AES256) with a
+   passphrase you choose, and only ever decrypted in memory. Keep the passphrase in your password manager.
+   Run it again after a snapshot picks up something new: it only asks for what's missing (`--all` to change
+   stored ones). `python3 setup.py status` lists what's still missing per server (names, never values).
+
+Keep a copy of `secrets.gpg` somewhere off the machine (it's useless without the passphrase), e.g. next to your
+other backups: if that machine dies, it's what lets you rebuild the rest without hunting for passwords.
 For a history of every change, make the snapshots folder a **private** git repo (`git init`, add a remote, set
 `git_push = yes`): each run commits what changed. Then run it nightly:
 ```
 crontab -e
 30 23 * * * cd ~/helpful-scripts/server-rebuild && python3 snapshot.py >> snapshot.log 2>&1
 ```
-`devices.conf` and anything named `snapshots/` are in `.gitignore`, so they can't end up in this repo by accident.
+`devices.conf`, `secrets.gpg` and anything named `snapshots/` are in `.gitignore`, so they can't end up in this repo by accident.
 
 ## Rebuild a server
 
@@ -79,7 +94,9 @@ The steps (`python3 recover.py --list` shows them and which are done):
 | 10 | your crontab |
 | 11 | **health check** (below): its problems and suggestions go into the closing list |
 
-Whenever a restored file had a secret blanked, it shows the line and asks for the value (hidden). Press Enter to
+If there's a `secrets.gpg` (from `setup.py secrets`), recover.py asks for its passphrase once and fills in every
+blanked value, SMB login and Samba password from it (`--remote` copies the encrypted file over for the run and
+deletes it afterwards). Anything not in the vault is asked for when its file is put back (hidden); press Enter to
 skip: it stays `REDACTED` and is listed at the end. Files that are replaced are kept as `*.before-recover`.
 Every step checks what's already there, so you can run it again; if one fails it stops and says how to continue
 (`--from N`). Re-running doesn't ask again for secrets you already filled in.
