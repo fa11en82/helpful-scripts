@@ -58,18 +58,29 @@ for pat in ("~/docker", "~/stacks/*", "~/scripts/docker", "~/compose", "~/*/dock
         d = m if os.path.isdir(m) else os.path.dirname(m)
         if any(os.path.exists(os.path.join(d, n)) for n in ("docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml")) and d not in comp: comp.append(d)
 r["compose"] = comp
-vols = {}
+paths = []
 for d in comp:
+    env = {}
+    if os.path.exists(os.path.join(d, ".env")):
+        for l in open(os.path.join(d, ".env"), errors="replace"):
+            m = re.match(r"^\s*([A-Za-z_]\w*)\s*=\s*['\"]?([^'\"\n]*)", l)
+            if m: env[m.group(1)] = m.group(2).strip()
     for n in ("docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"):
         p = os.path.join(d, n)
         if not os.path.exists(p): continue
-        for m in re.finditer(r"^\s*-\s*['\"]?((?:~|\$HOME|\$\{HOME\}|" + re.escape(home) + r"|\.)/[^:'\"\s]+):", open(p).read(), re.M):
-            hp = m.group(1).replace("$HOME", home).replace("${HOME}", home).replace("~", home, 1)
-            if hp.startswith("./"): hp = os.path.normpath(os.path.join(d, hp))
-            parts = os.path.relpath(hp, home).split(os.sep)
-            if len(parts) >= 2 and not parts[0].startswith(".."):
-                vols[parts[0]] = vols.get(parts[0], 0) + 1
-r["appdata"] = os.path.join(home, max(vols, key=vols.get)) if vols else ""
+        for m in re.finditer(r"^\s*-\s*['\"]?([^:'\"\s]+):/", open(p).read(), re.M):
+            hp = re.sub(r"\$\{?(\w+)\}?", lambda v: env.get(v.group(1), os.environ.get(v.group(1), "")), m.group(1))
+            hp = hp.replace("~", home, 1) if hp.startswith("~") else hp
+            hp = os.path.normpath(os.path.join(d, hp)) if hp.startswith(".") else hp
+            if hp.startswith(home + "/"): paths.append(hp)
+# app data folder = the highest folder below home that holds 2+ different app folders used as volumes
+kids = {}
+for hp in paths:
+    parts = os.path.relpath(hp, home).split(os.sep)
+    for i in range(1, len(parts)):
+        kids.setdefault(os.path.join(home, *parts[:i]), set()).add(parts[i])
+best = [k for k, v in kids.items() if len(v) >= 2]
+r["appdata"] = min(best, key=lambda k: k.count(os.sep)) if best else ""
 cands = []
 for name in sorted(os.listdir(home)):
     p = os.path.join(home, name)
