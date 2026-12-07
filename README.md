@@ -17,3 +17,5 @@ Scripts and notes for setting up and looking after Ubuntu servers (tested on Ubu
 4. (Recommended) Add it to [server-rebuild](server-rebuild/README.md) so you can rebuild it if it ever dies.
 
 Each manual covers what you need, setup, every option, what it changes, troubleshooting and how to remove it.
+
+**All commands on one page:** [COMMANDS.md](COMMANDS.md).

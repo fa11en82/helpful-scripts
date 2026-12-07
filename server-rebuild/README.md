@@ -25,4 +25,6 @@ python3 healthcheck.py --all             # how they're doing
 Then schedule `snapshot.py` and `secrets_archive.py run` nightly ([how](docs/snapshot.md#history-and-schedule), [how](docs/secrets-archive.md#schedule)). When a server dies:
 `python3 recover.py --remote <server>` ([how](docs/recover.md)).
 
+Every command on one page: [COMMANDS.md](../COMMANDS.md#server-rebuild).
+
 `devices.conf`, `secrets.gpg`, `snapshots/` and the logs are git-ignored, so your own details can't be committed here.
