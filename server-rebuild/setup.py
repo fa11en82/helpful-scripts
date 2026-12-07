@@ -263,11 +263,13 @@ def main():
     s = sub.add_parser("secrets", help="fill in blanked values, SMB logins and Samba passwords")
     s.add_argument("devices", nargs="*"); s.add_argument("--all", action="store_true", help="ask again for stored values too")
     sub.add_parser("status", help="what's still missing per server")
+    sub.add_parser("archive", help="secrets archive: your passphrase, primary + alternate locations, which files (secrets_archive.py setup)")
     a = ap.parse_args()
     if not shutil.which("gpg") and a.cmd in (None, "secrets", "status"): sys.exit("gpg isn't installed: sudo apt install gnupg")
     if a.cmd == "config": return cmd_config(a)
     if a.cmd == "secrets": return cmd_secrets(a)
     if a.cmd == "status": return cmd_status(a)
+    if a.cmd == "archive": return archive_setup()
     if not os.path.exists(CONF): cmd_config(a)
     cfg, devs = load_conf()
     missing = [n for n in devs if not os.path.isdir(os.path.join(cfg["snapshots"], n))]
@@ -276,6 +278,13 @@ def main():
             subprocess.run([sys.executable, os.path.join(HERE, "snapshot.py"), *missing])
     a.devices, a.all = [], False
     cmd_secrets(a)
+    import secrets_archive as sa
+    if not sa.load_archive_conf(CONF)["locations"] and yesno("Set up the secrets archive too (the real secret files, kept in a primary + alternate places)?"):
+        archive_setup()
+
+def archive_setup():
+    import secrets_archive as sa
+    sa.cmd_setup(argparse.Namespace(config=CONF))
 
 if __name__ == "__main__":
     main()

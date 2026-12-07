@@ -23,6 +23,7 @@ sys.path.insert(0, HERE)
 HOME = os.path.expanduser("~")
 G, Y, RD, B, N = ("\033[32m", "\033[33m", "\033[31m", "\033[1m", "\033[0m") if sys.stdout.isatty() else ("",) * 5
 LATER, DRY = [], False
+CONF_PATH = None
 VAULT = {"values": {}, "logins": {}, "samba": {}}    # from secrets.gpg (setup.py secrets), only this device's part
 DEV, SNAP, CONF = "", "", {}
 
@@ -202,6 +203,27 @@ def s_mounts():
     for m in missing: warn(f"{m} isn't mounted: `sudo mount {m}`, then `journalctl -b | grep -i mount` for why")
     if not missing: ok("every mount is up")
 
+def s_secret_files():
+    """The real secret files (SMB logins, .env, tokens, keys...) from the newest secrets archive (secrets_archive.py):
+    primary first, then each alternate. Right after the mounts, since the primary is often on a NAS."""
+    import secrets_archive as sa
+    a = sa.load_archive_conf(CONF_PATH)
+    if not a["locations"]: ok("no secrets archive set up (secrets_archive.py setup): skipped"); return
+    if DRY: note(f"would look for the newest secrets archive in: {', '.join(a['locations'])} (in that order) and restore {DEV}'s files"); return
+    f, where = sa.find_newest(a)
+    if not f: warn("secrets archive: not found in the primary or any alternate: restore its files later with secrets_archive.py restore " + DEV); return
+    try:
+        pw = getpass.getpass(f"  Passphrase of the secrets archive (Enter = skip this step, hidden): ")
+        if not pw: warn("secrets archive skipped: its files aren't restored"); return
+        raw = sa.gpg(["--decrypt"], open(f, "rb").read(), pw)
+    except ValueError as e: warn(f"secrets archive: couldn't decrypt ({e}): skipped"); return
+    finally: sa.cleanup(f)
+    import io, tarfile
+    t = tarfile.open(fileobj=io.BytesIO(raw))
+    ok(f"secrets archive {os.path.basename(f)} from the {where}")
+    n = sa.restore_files(t, DEV, apply=True, say=lambda m: say("  " + m.strip() if not m.startswith("  ") else m))
+    ok(f"{n} secret file(s) restored" if n else "every secret file is already in place")
+
 ETC_SKIP = re.compile(r"^(fstab|hosts|hostname|samba/|exports|systemd/system/)")
 def s_system():
     base = snap("system", "etc"); changed = []
@@ -367,7 +389,7 @@ def s_health():
     else: note(f"{len(hc.PROBLEMS)} problem(s), {len(hc.SUGGEST)} suggestion(s): listed again below. Re-check any time: python3 {HERE}/healthcheck.py")
 
 STEPS = [("Check this machine", s_check), ("Updates and packages (+ Docker)", s_packages), ("Names (/etc/hosts)", s_hosts),
-         ("Mounts (/etc/fstab, SMB logins)", s_mounts), ("System settings (sysctl, apt sources, ssh, timesync, root crontab)", s_system),
+         ("Mounts (/etc/fstab, SMB logins)", s_mounts), ("Secret files (from the secrets archive)", s_secret_files), ("System settings (sysctl, apt sources, ssh, timesync, root crontab)", s_system),
          ("Services (custom systemd units)", s_services), ("Sharing (Samba, NFS exports)", s_sharing), ("Home files", s_home),
          ("Docker stack and app data", s_docker), ("Cron jobs", s_cron), ("Health check (with suggestions)", s_health)]
 STEP_NO = {fn.__name__: i for i, (_, fn) in enumerate(STEPS, 1)}
@@ -384,7 +406,7 @@ def remote(names, cfg, devs, args):
         say("  copying this kit and the snapshot over (asks the password if key login isn't set up yet)...")
         dst = "~/server-rebuild"
         subprocess.run(["ssh", t, f"mkdir -p {dst}/snapshots"], check=True)
-        files = [os.path.join(HERE, f) for f in ("recover.py", "healthcheck.py", "devices.py", "collect.py", "vault.py")] + [cfg["_path"]]
+        files = [os.path.join(HERE, f) for f in ("recover.py", "healthcheck.py", "devices.py", "collect.py", "vault.py", "secrets_archive.py")] + [cfg["_path"]]
         vp = os.path.join(HERE, "secrets.gpg")
         if os.path.exists(vp): files.append(vp)            # encrypted; asked for its passphrase there, removed afterwards
         subprocess.run(["scp", "-q", *files, f"{t}:{dst}/"], check=True)
@@ -412,8 +434,10 @@ def main():
     ap.add_argument("--only", type=int, help="run only this step (even if done before)")
     a = ap.parse_args()
     DRY = a.dry_run
+    global CONF_PATH
     from devices import load
     conf_path = a.config or os.path.join(HERE, "devices.conf")
+    CONF_PATH = conf_path
     cfg, devs = load(conf_path) if (os.path.exists(os.path.expanduser(conf_path)) or a.remote) else ({"snapshots": a.snapshots or ""}, {})
     if a.remote: return remote(a.remote, cfg, devs, a)
     DEV = a.device or socket.gethostname()

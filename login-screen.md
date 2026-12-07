@@ -1,9 +1,21 @@
-# Login screen with fastfetch
+# Login screen: manual
 
 Shows system info with the Ubuntu logo, the kernel check and Ubuntu's system summary every time you log in
 (SSH or console). Tested on **Ubuntu 26.04 LTS**; works the same on 24.04 (see step 3).
 
 [← helpful-scripts](README.md)
+
+- [What you need](#what-you-need)
+- [Quick way](#quick-way) (the script, with its options)
+- [Steps](#steps) (the same by hand)
+- [Coming from the old neofetch version?](#coming-from-the-old-neofetch-version)
+- [Result](#result)
+- [Troubleshooting](#troubleshooting)
+- [Remove it](#remove-it)
+
+## What you need
+
+Ubuntu 24.04 or newer, a user who can use sudo, and internet access (fastfetch is downloaded).
 
 ## Quick way
 
@@ -14,6 +26,18 @@ curl -fsSL https://raw.githubusercontent.com/fa11en82/helpful-scripts/main/setup
 `--all` also installs the everyday tools (git, vim, htop, unrar-free, curl) and makes `needrestart` restart services
 automatically after updates, which is what a new server wants. Leave off `-s -- --all` to set up only the login screen.
 Log out and back in to see it.
+
+| Option | What it does |
+|---|---|
+| *(none)* | fastfetch, the two login scripts, Ubuntu's help text and news banner turned off, neofetch removed |
+| `--all` | also: git, vim, htop, unrar-free and curl, and needrestart set to restart services automatically |
+
+Or download it first and look before you run it:
+```
+curl -fsSLO https://raw.githubusercontent.com/fa11en82/helpful-scripts/main/setup-login-screen.sh
+less setup-login-screen.sh
+sudo bash setup-login-screen.sh --all
+```
 
 It's safe to run again: it only changes what differs. It also fixes servers with the old **neofetch** login screen
 (every login says `/usr/bin/neofetch: not found` once neofetch is gone): it removes neofetch, installs fastfetch,
@@ -134,3 +158,22 @@ Running Kernel: 7.0.0-44-generic
   IPv4 address for eno1: your ipv4
   IPv6 address for eno1: your ipv6
 ```
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| Every login says `/usr/bin/neofetch: not found` | Run the [quick way](#quick-way) again, or see [Coming from the old neofetch version?](#coming-from-the-old-neofetch-version) |
+| `Unable to locate package fastfetch` | Ubuntu 24.04: add the PPA (step 3). The script does this itself |
+| No logo or colors over SSH | Check `00-fastfetch` has `--pipe false`. Your terminal must support color |
+| Login screen doesn't change | It's built at login: log out and back in. Preview it with `run-parts --lsbsysinit /etc/update-motd.d` |
+| "Reboot Required" stays after a reboot | The newest kernel isn't the one booting. Check `uname -r` against `ls /boot/vmlinuz-*`, then run `sudo update-grub` and reboot |
+
+## Remove it
+
+```
+sudo rm /etc/update-motd.d/00-fastfetch /etc/update-motd.d/01-custom
+sudo chmod +x /etc/update-motd.d/10-help-text /etc/update-motd.d/50-motd-news   # Ubuntu's own text back
+sudo apt remove fastfetch -y                                                     # optional
+```
+Files that the script replaced are kept in `/var/backups/login-screen-<date>/`.
