@@ -3,8 +3,24 @@
 Shows system info with the Ubuntu logo, the kernel check and Ubuntu's system summary every time you log in
 (SSH or console). Tested on **Ubuntu 26.04 LTS**; works the same on 24.04 (see step 3).
 
-**Quick way:** [`setup-login-screen.sh`](setup-login-screen.sh) does all of the steps below for you
-(see the [README](README.md#2-set-up-the-login-screen)). Use this page if you'd rather do it by hand.
+[← helpful-scripts](README.md)
+
+## Quick way
+
+[`setup-login-screen.sh`](setup-login-screen.sh) does all the steps below in one go:
+```
+curl -fsSL https://raw.githubusercontent.com/fa11en82/helpful-scripts/main/setup-login-screen.sh | sudo bash -s -- --all
+```
+`--all` also installs the everyday tools (git, vim, htop, unrar-free, curl) and makes `needrestart` restart services
+automatically after updates, which is what a new server wants. Leave off `-s -- --all` to set up only the login screen.
+Log out and back in to see it.
+
+It's safe to run again: it only changes what differs. It also fixes servers with the old **neofetch** login screen
+(every login says `/usr/bin/neofetch: not found` once neofetch is gone): it removes neofetch, installs fastfetch,
+replaces the two login scripts (the old ones are backed up in `/var/backups/login-screen-<date>/`) and checks the
+login screen builds without errors.
+
+The rest of this page is the same thing by hand.
 
 It uses the scripts in the [`motd`](motd) folder of this repo. Ubuntu builds the login message by running
 every executable script in `/etc/update-motd.d/` in name order, so `00-fastfetch` comes first.

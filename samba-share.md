@@ -1,5 +1,7 @@
 # Share a home folder with Windows (Samba)
 
+[← helpful-scripts](README.md)
+
 Makes a Linux user's home folder available as a network drive on a Windows PC.
 Replace `devicename` with the share name you want to see in Windows and `username` with your Ubuntu user.
 
