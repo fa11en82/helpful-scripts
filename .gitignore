@@ -1,0 +1,5 @@
+# your own config and data: never commit these
+server-rebuild/devices.conf
+server-rebuild/snapshots/
+server-rebuild/*.log
+__pycache__/

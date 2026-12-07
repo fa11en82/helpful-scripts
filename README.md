@@ -9,6 +9,7 @@ Things that help when setting up an Ubuntu server (tested on Ubuntu 26.04 LTS, w
 | [login-screen.md](login-screen.md) | The same login screen, step by step by hand, with a picture of the result |
 | [motd/](motd) | The two login scripts the login screen uses (`00-fastfetch`, `01-custom`) |
 | [samba-share.md](samba-share.md) | Share a home folder with a Windows PC over Samba |
+| [server-rebuild/](server-rebuild) | Snapshot the setup of one or more servers (secrets blanked) and rebuild any of them step by step, with a health check that suggests improvements |
 
 ## Setting up a new server: do these in order
 
@@ -43,6 +44,12 @@ Then log out and back in to see it.
 ### 3. (Optional) Share your home folder with Windows
 
 Follow [samba-share.md](samba-share.md). It doesn't depend on steps 1 and 2, so you can do it any time.
+
+### 4. (Recommended) Keep a rebuild snapshot
+
+Once a server is set up the way you like, add it to [server-rebuild](server-rebuild): a nightly snapshot of its
+setup (fstab, settings, services, Docker compose, cron, your scripts; secrets blanked) that `recover.py` can rebuild
+it from on new hardware, step by step, plus `healthcheck.py` to check it runs as well as it should.
 
 ## Already set up an older version?
 

@@ -1,0 +1,41 @@
+# devices.conf – the servers snapshot.py, recover.py and healthcheck.py work with.
+# Copy to devices.conf (same folder) and fill it in. Lines starting with ; or # are comments.
+# Every device section inherits [defaults]; set a value in a device section to override it.
+
+[defaults]
+; where snapshots are kept: <snapshots>/<device>/. Make it a (private!) git repo to get a history of changes.
+snapshots = ~/server-snapshots
+; push to the git remote after each snapshot (yes/no)
+git_push = no
+; files/folders in your home to keep (space separated, relative to your home)
+home_paths = scripts .config/myapp .ssh/authorized_keys .ssh/config
+; your Docker compose folder (compose files, .env, small config files). Empty = no Docker stack.
+compose_dir = ~/docker
+; optional: where your apps keep their data, and a folder with backups of it as <app>*.tar.gz / .tar.zst / .tgz
+; (one archive per app, newest wins). recover.py offers to restore them into appdata_dir before starting Docker.
+appdata_dir =
+appdata_backups =
+; expected network link speed in Mb/s (healthcheck flags anything slower); empty = don't check
+link_speed = 1000
+; extra hosts the health check pings besides the router and the internet (your NAS, other servers)
+ping = 192.0.2.10
+; rebuild order (lower first): rebuild servers others depend on (NAS clients last)
+order = 50
+
+; one section per server: [name] = its hostname. ssh = how this machine reaches it (ssh config alias or user@address);
+; "local" for the machine you run snapshot.py on.
+[server1]
+ssh = local
+order = 10
+
+[server2]
+ssh = admin@192.0.2.21
+home_paths = scripts .config/myapp
+compose_dir = ~/stacks/media
+appdata_dir = ~/appdata
+appdata_backups = /mnt/backups/server2
+
+[server3]
+ssh = server3
+link_speed = 100
+compose_dir =
