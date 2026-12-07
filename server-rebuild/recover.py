@@ -23,6 +23,7 @@ sys.path.insert(0, HERE)
 HOME = os.path.expanduser("~")
 G, Y, RD, B, N = ("\033[32m", "\033[33m", "\033[31m", "\033[1m", "\033[0m") if sys.stdout.isatty() else ("",) * 5
 LATER, DRY = [], False
+VAULT = {"values": {}, "logins": {}, "samba": {}}    # from secrets.gpg (setup.py secrets), only this device's part
 DEV, SNAP, CONF = "", "", {}
 
 class Fail(Exception): pass
@@ -59,13 +60,23 @@ def lines(*p):
     f = snap(*p)
     return open(f, errors="replace").read().splitlines() if os.path.exists(f) else []
 
-def fill(text, where, current=None):
-    """Ask for every REDACTED value in text (with the line it's on); Enter keeps it blank (and lists it for later).
+def fill(text, where, current=None, src=None):
+    """Put the real value in for every REDACTED in text: from the secrets vault (setup.py secrets) if it's there,
+    otherwise ask (with the line it's on; Enter keeps it blank and lists it for later).
     If current (what's in place now) is the same file with the secrets already filled in, it's kept: no questions."""
     if "REDACTED" not in text: return text
     if current and re.fullmatch(re.escape(text).replace("REDACTED", ".+?"), current, re.S): return current
-    outl, left = [], 0
+    import vault
+    rel = os.path.relpath(src, SNAP) if src else None
+    vals = VAULT["values"].get(DEV, {})
+    outl, left, used = [], 0, 0
     for l in text.splitlines(keepends=True):
+        if rel and "REDACTED" in l:
+            orig = l.rstrip("\n"); parts = orig.split("REDACTED"); new = parts[0]
+            for n in range(len(parts) - 1):
+                v = vals.get(vault.entry_id(rel, orig, n))
+                new += (v if v is not None else "REDACTED") + parts[n + 1]; used += v is not None
+            l = new + ("\n" if l.endswith("\n") else "")
         while "REDACTED" in l:
             if DRY: note(f"would ask for a blanked value in {where}: {l.strip()[:90]}"); left += 1; break
             show = l.strip().replace("REDACTED", "▒▒▒")[:110]
@@ -73,7 +84,8 @@ def fill(text, where, current=None):
             if not v: left += 1; break
             l = l.replace("REDACTED", v, 1)
         outl.append(l)
-    if left: warn(f"{where}: {left} blanked value(s) still REDACTED: fill them in by hand")
+    if used: note(f"{where}: {used} value(s) from the secrets vault")
+    if left: warn(f"{where}: {left} blanked value(s) still REDACTED: fill them in by hand, or store them with setup.py secrets")
     return "".join(outl)
 
 def put_root(dest, data, mode="644"):
@@ -158,9 +170,15 @@ def s_mounts():
         if f[0].startswith(("UUID=", "LABEL=", "PARTUUID=")):
             k, v = f[0].split("=", 1)
             if f"{k}={v}" not in blk: skipped.append(f"{f[1]} ({f[0]} isn't attached)"); continue
-        l = fill(l, f"fstab {f[1]}")
+        l = fill(l, f"fstab {f[1]}", None, snap("system", "etc", "fstab"))
         for c in re.findall(r"credentials=([^,\s]+)", l):            # SMB credentials file: never in the snapshot
-            if os.path.exists(c) or DRY: continue
+            if os.path.exists(c) or DRY:
+                if DRY and not os.path.exists(c): note(f"would write {c}" + (" (login from the secrets vault)" if c in VAULT["logins"].get(DEV, {}) else " (asks for the login)"))
+                continue
+            lg = VAULT["logins"].get(DEV, {}).get(c)
+            if lg:
+                put_root(c, f"username={lg['username']}\npassword={lg['password']}\n" + (f"domain={lg['domain']}\n" if lg.get("domain") else ""), "600")
+                ok(f"{c}: SMB login from the secrets vault"); continue
             say(f"  {f[1]} needs its SMB login in {c}:")
             u = input("    username (Enter = skip): ").strip()
             if u:
@@ -197,7 +215,7 @@ def s_system():
                 if not DRY: run(["install", "-D", "-m", "644", f, dest], sudo=True, quiet=True)
                 changed.append(rel)
             continue
-        data = fill(open(f, errors="replace").read(), "/etc/" + rel, cur_root("/etc/" + rel))
+        data = fill(open(f, errors="replace").read(), "/etc/" + rel, cur_root("/etc/" + rel), f)
         if rel.startswith("ssh/sshd_config.d/") and not DRY:
             tmp = "/etc/ssh/sshd_config.d/.recover-test.conf"; put_root(tmp, data)
             okk = run(["sshd", "-t"], sudo=True, check=False, quiet=True).returncode == 0
@@ -206,7 +224,7 @@ def s_system():
         if put_root("/etc/" + rel, data): changed.append(rel)
     for f in sorted(glob.glob(snap("system", "usr", "local", "*", "*"))):
         rel = os.path.relpath(f, snap("system"))
-        if put_root("/" + rel, fill(open(f, errors="replace").read(), "/" + rel, cur_root("/" + rel)), "755"): changed.append("/" + rel)
+        if put_root("/" + rel, fill(open(f, errors="replace").read(), "/" + rel, cur_root("/" + rel), f), "755"): changed.append("/" + rel)
     ok("system settings: " + (f"{len(changed)} restored: {', '.join(changed)[:300]}" if changed else "already match the snapshot"))
     if any(c.startswith(("apt/sources", "apt/keyrings")) for c in changed):
         env = dict(os.environ, DEBIAN_FRONTEND="noninteractive")
@@ -228,7 +246,7 @@ def s_system():
     rc = snap("system", "info", "root-crontab.txt")
     if os.path.exists(rc):
         now = out(["crontab", "-l", "-u", "root"], sudo=True)
-        want = fill(open(rc).read(), "root crontab", now)
+        want = fill(open(rc).read(), "root crontab", now, rc)
         if now.strip() != want.strip():
             run(["crontab", "-u", "root", "-"], sudo=True, input=want); ok("root crontab restored")
         else: ok("root crontab already matches")
@@ -242,7 +260,7 @@ def s_services():
         if not os.path.isfile(f): continue
         rel = os.path.relpath(f, base)
         dest = "/etc/systemd/system/" + rel
-        if put_root(dest, fill(open(f, errors="replace").read(), rel, cur_root(dest))): new.append(rel)
+        if put_root(dest, fill(open(f, errors="replace").read(), rel, cur_root(dest), f)): new.append(rel)
     run(["systemctl", "daemon-reload"], sudo=True, quiet=True)
     units = [os.path.basename(f) for f in glob.glob(base + "/*") if os.path.isfile(f) and os.path.basename(f) in enabled]
     for u in units: run(["systemctl", "enable", "--now", u], sudo=True, check=False, quiet=True)
@@ -255,14 +273,17 @@ def s_sharing():
     sc = snap("system", "etc", "samba", "smb.conf")
     if os.path.exists(sc):
         if not installed("samba"): run(["apt-get", "install", "-y", "-q", "samba"], sudo=True, quiet=True)
-        if put_root("/etc/samba/smb.conf", fill(open(sc).read(), "smb.conf")):
+        if put_root("/etc/samba/smb.conf", fill(open(sc).read(), "smb.conf", cur_root("/etc/samba/smb.conf"), sc)):
             if run(["testparm", "-s"], sudo=True, check=False, quiet=True).returncode == 0:
                 run(["systemctl", "restart", "smbd"], sudo=True, check=False, quiet=True); ok("Samba config restored")
             else: warn("restored smb.conf fails `testparm`: check it")
         else: ok("Samba config already matches")
         user = getpass.getuser()
         if "[homes]" in open(sc).read() or re.search(r"valid users\s*=.*\b" + re.escape(user), open(sc).read()):
-            if user not in out(["pdbedit", "-L"], sudo=True) and yesno(f"Set a Samba password for {user} now?"):
+            pw = VAULT["samba"].get(DEV, {}).get(user)
+            if user in out(["pdbedit", "-L"], sudo=True): ok(f"Samba user {user} already has a password")
+            elif pw: run(["smbpasswd", "-a", "-s", user], sudo=True, input=f"{pw}\n{pw}\n", check=False, quiet=True); ok(f"Samba password for {user} from the secrets vault")
+            elif yesno(f"Set a Samba password for {user} now?"):
                 run(["smbpasswd", "-a", user], sudo=True, check=False)
     ex = [f for f in [snap("system", "etc", "exports")] + glob.glob(snap("system", "etc", "exports.d", "*")) if os.path.exists(f)]
     real = [f for f in ex if any(l.strip() and not l.startswith("#") for l in open(f))]
@@ -281,7 +302,7 @@ def s_home():
         rel = os.path.relpath(f, base); dest = os.path.join(HOME, rel)
         mode = os.stat(f).st_mode & 0o777
         if rel.startswith(".ssh/"): mode = 0o600
-        if put_user(dest, fill(open(f, errors="replace").read(), "~/" + rel, cur_user(dest)), mode): n += 1
+        if put_user(dest, fill(open(f, errors="replace").read(), "~/" + rel, cur_user(dest), f), mode): n += 1
     if os.path.isdir(os.path.join(HOME, ".ssh")) and not DRY: os.chmod(os.path.join(HOME, ".ssh"), 0o700)
     ok(f"home: {n} file(s) restored" if n else "home files already match")
 
@@ -296,7 +317,7 @@ def s_docker():
         data = open(f, errors="replace").read()
         if r.endswith(".env") and os.path.exists(dest) and "REDACTED" not in open(dest).read():
             continue                                   # a real .env is already here: keep it
-        if put_user(dest, fill(data, r, cur_user(dest)), 0o600 if r.endswith(".env") else None): n += 1
+        if put_user(dest, fill(data, r, cur_user(dest), f), 0o600 if r.endswith(".env") else None): n += 1
     ok(f"compose folder {cdir}: {n} file(s) restored" if n else f"compose folder {cdir} already matches")
     adir, bdir = os.path.expanduser(CONF.get("appdata_dir", "")), os.path.expanduser(CONF.get("appdata_backups", ""))
     if adir and bdir:
@@ -331,7 +352,7 @@ def s_cron():
     want = "\n".join(lines("system", "info", "crontab.txt")).strip()
     if not want: ok("no user crontab in the snapshot"); return
     now = out(["crontab", "-l"])
-    want = fill(want + "\n", "crontab", now)
+    want = fill(open(snap("system", "info", "crontab.txt")).read(), "crontab", now, snap("system", "info", "crontab.txt"))
     if now.strip() == want.strip(): ok("crontab already matches"); return
     run(["crontab", "-"], input=want); ok(f"crontab restored ({len([l for l in want.splitlines() if l.strip() and not l.startswith('#')])} job(s))")
 
@@ -363,14 +384,17 @@ def remote(names, cfg, devs, args):
         say("  copying this kit and the snapshot over (asks the password if key login isn't set up yet)...")
         dst = "~/server-rebuild"
         subprocess.run(["ssh", t, f"mkdir -p {dst}/snapshots"], check=True)
-        files = [os.path.join(HERE, f) for f in ("recover.py", "healthcheck.py", "devices.py", "collect.py")] + [cfg["_path"]]
+        files = [os.path.join(HERE, f) for f in ("recover.py", "healthcheck.py", "devices.py", "collect.py", "vault.py")] + [cfg["_path"]]
+        vp = os.path.join(HERE, "secrets.gpg")
+        if os.path.exists(vp): files.append(vp)            # encrypted; asked for its passphrase there, removed afterwards
         subprocess.run(["scp", "-q", *files, f"{t}:{dst}/"], check=True)
         if os.path.basename(cfg["_path"]) != "devices.conf": subprocess.run(["ssh", t, f"mv {dst}/{os.path.basename(cfg['_path'])} {dst}/devices.conf"], check=True)
         subprocess.run(["scp", "-q", "-r", s, f"{t}:{dst}/snapshots/"], check=True)
         extra = ["--dry-run"] if args.dry_run else []
         extra += ["--from", str(args.start)] if args.start else []
         extra += ["--only", str(args.only)] if args.only else []
-        r = subprocess.run(["ssh", "-t", t, f"python3 {dst}/recover.py --device {n} --snapshots {dst}/snapshots --config {dst}/devices.conf " + " ".join(extra)])
+        r = subprocess.run(["ssh", "-t", t, f"python3 {dst}/recover.py --device {n} --snapshots {dst}/snapshots --config {dst}/devices.conf " + " ".join(extra)
+                            + f"; rc=$?; rm -f {dst}/secrets.gpg; exit $rc"])
         if r.returncode != 0 and not yesno(f"{n} stopped (exit {r.returncode}). Go on with the next server?", False): sys.exit(r.returncode)
 
 # ------------------------------------------------------------------ main
@@ -381,6 +405,7 @@ def main():
     ap.add_argument("--config", help="devices.conf (default: next to this script)")
     ap.add_argument("--snapshots", help="snapshots folder (default: from devices.conf)")
     ap.add_argument("--remote", nargs="+", metavar="DEVICE", help="rebuild these devices over ssh, from this machine")
+    ap.add_argument("--secrets", help="secrets vault from setup.py (default: secrets.gpg next to this script, if there)")
     ap.add_argument("--dry-run", action="store_true", help="show what would be done, change nothing")
     ap.add_argument("--list", action="store_true", help="list the steps and which are done")
     ap.add_argument("--from", dest="start", type=int, help="start at this step")
@@ -396,6 +421,15 @@ def main():
     SNAP = os.path.join(os.path.expanduser(a.snapshots or cfg["snapshots"]), DEV)
     if not os.path.isdir(os.path.join(SNAP, "system")):
         sys.exit(f"no snapshot for '{DEV}' at {SNAP}. Use --device NAME and/or --snapshots PATH.")
+    vp = os.path.expanduser(a.secrets or os.path.join(HERE, "secrets.gpg"))
+    if os.path.exists(vp):
+        import vault
+        say(f"Secrets vault: {vp}")
+        d = vault.load(vp)[0]
+        for k in VAULT: VAULT[k] = {DEV: d.get(k, {}).get(DEV, {})}
+        n = sum(len(VAULT[k][DEV]) for k in VAULT)
+        say(f"  {n} stored secret(s) for {DEV}" + ("" if n else " (none: run setup.py secrets on the machine with the snapshots)"))
+    elif a.secrets: sys.exit(f"no secrets vault at {vp}")
     state_p = os.path.join(HOME, ".local/state/server-rebuild", DEV + ".json")
     state = json.load(open(state_p)) if os.path.exists(state_p) else {"done": {}}
     if a.list:

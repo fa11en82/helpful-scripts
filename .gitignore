@@ -3,3 +3,5 @@ server-rebuild/devices.conf
 server-rebuild/snapshots/
 server-rebuild/*.log
 __pycache__/
+server-rebuild/secrets.gpg
+server-rebuild/secrets.gpg.new
