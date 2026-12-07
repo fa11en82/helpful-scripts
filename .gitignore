@@ -5,3 +5,4 @@ server-rebuild/*.log
 __pycache__/
 server-rebuild/secrets.gpg
 server-rebuild/secrets.gpg.new
+server-rebuild/secrets-archive.log

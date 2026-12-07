@@ -16,7 +16,7 @@ def load(path=None):
     cfg = {"_path": path, "snapshots": os.path.expanduser(base["snapshots"]), "git_push": base["git_push"].lower() in ("yes", "true", "1")}
     devs = {}
     for s in cp.sections():
-        if s == "defaults": continue
+        if s in ("defaults", "archive"): continue          # [archive] = secrets_archive.py settings
         d = {**base, **dict(cp[s])}
         d.pop("snapshots", None); d.pop("git_push", None)
         d["link_speed"] = int(d["link_speed"]) if str(d["link_speed"]).strip().isdigit() else None

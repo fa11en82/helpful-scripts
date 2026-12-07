@@ -21,6 +21,23 @@ link_speed = 1000
 ping = 192.0.2.10
 ; rebuild order (lower first): rebuild servers others depend on (NAS clients last)
 order = 50
+; secret files to keep in the encrypted secrets archive (secrets_archive.py), space separated, globs ok.
+; The compose folder's .env is always included. Root-only files: see docs/secrets-archive.md.
+secret_files =
+
+; secrets_archive.py settings (python3 secrets_archive.py setup asks for all of these)
+[archive]
+; the archive passphrase, in a file only you can read (mode 600). Also keep it in your password manager.
+passphrase_file = ~/.config/server-rebuild/archive-passphrase
+; where copies are kept, looked in in this order when restoring: a local folder (e.g. a NAS mount) or user@address:path
+primary = /mnt/nas/backups/secrets
+alternates = admin@192.0.2.21:backups/secrets backup@203.0.113.7:secrets
+; local history and how much of it to keep
+history = ~/.local/share/server-rebuild/secrets
+keep_days = 14
+keep_months = 12
+; optional: a file holding a webhook URL that failures are posted to
+notify_url_file =
 
 ; one section per server: [name] = its hostname. ssh = how this machine reaches it (ssh config alias or user@address);
 ; "local" for the machine you run snapshot.py on.
@@ -30,6 +47,7 @@ order = 10
 
 [server2]
 ssh = admin@192.0.2.21
+secret_files = /etc/samba/credentials/nas ~/.config/myapp/token
 home_paths = scripts .config/myapp
 compose_dir = ~/stacks/media
 appdata_dir = ~/appdata
