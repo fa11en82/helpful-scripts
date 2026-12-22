@@ -20,6 +20,11 @@ Each manual covers what you need, setup, every option, what it changes, troubles
 
 **All commands on one page:** [COMMANDS.md](COMMANDS.md).
 
+## Questions and feedback
+
+Found a bug or have an idea? [Open an issue](https://github.com/fa11en82/helpful-scripts/issues). For questions, or just to say
+hi, find me on Discord: [fa11en82](https://discord.com/users/495083764758872064).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
