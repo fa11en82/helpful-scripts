@@ -265,6 +265,9 @@ def main():
     sub.add_parser("status", help="what's still missing per server")
     sub.add_parser("archive", help="secrets archive: your passphrase, primary + alternate locations, which files (secrets_archive.py setup)")
     a = ap.parse_args()
+    if a.cmd != "status" and not sys.stdin.isatty():
+        sys.exit("setup.py asks questions, so run it in a terminal (an SSH session is fine), not from a script, cron or a pipe.\n"
+                 "For a non-interactive look at what's missing: python3 setup.py status")
     if not shutil.which("gpg") and a.cmd in (None, "secrets", "status"): sys.exit("gpg isn't installed: sudo apt install gnupg")
     if a.cmd == "config": return cmd_config(a)
     if a.cmd == "secrets": return cmd_secrets(a)
@@ -287,4 +290,7 @@ def archive_setup():
     sa.cmd_setup(argparse.Namespace(config=CONF))
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (KeyboardInterrupt, EOFError):
+        sys.exit("\nstopped: nothing more was saved (answers already confirmed are kept)")
