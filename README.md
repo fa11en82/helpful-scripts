@@ -22,8 +22,8 @@ Each manual covers what you need, setup, every option, what it changes, troubles
 
 ## Questions and feedback
 
-Found a bug or have an idea? [Open an issue](https://github.com/fa11en82/helpful-scripts/issues). For questions, or just to say
-hi, find me on Discord: [fa11en82](https://discord.com/users/495083764758872064).
+Found a bug or have an idea? [Open an issue](https://github.com/fa11en82/helpful-scripts/issues). For questions, or just to say hi, come to [#repo-chat](https://discord.gg/bEDxMuupYX) on my Discord server,
+or message me there: [fa11en82](https://discord.com/users/495083764758872064).
 
 ## License
 
